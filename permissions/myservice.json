@@ -1,0 +1,20 @@
+{
+  "service": "myservice",
+  "version": 1,
+  "categories": [
+    {
+      "id": "demo",
+      "label": "Demo",
+      "description": "Example fine-grained rights this service exposes to privleg.",
+      "permissions": [
+        {
+          "id": "access",
+          "label": "Access privileged data",
+          "description": "View the privileged data and run the example action.",
+          "group": "hp_myservice_demo",
+          "default": false
+        }
+      ]
+    }
+  ]
+}
