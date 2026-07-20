@@ -1,6 +1,6 @@
 # holistic-service-template
 
-A starting point for a **holistic service**: a Go backend behind the holistic Caddy proxy
+This repository is a template for building a **holistic service**: a Go backend behind the holistic Caddy proxy
 plus a dashboard plugin built on the **`@holistic/ui`** SDK (consumed, never vendored). The
 example ships a working **rights interface** that `privleg` can configure per user.
 
