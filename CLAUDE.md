@@ -12,6 +12,8 @@ only** — never vendored or modified here.
   resolution, CSRF. Service-agnostic; reuse as-is.
 - `backend/internal/api/api.go` — the HTTP surface under `/api/services/<id>/`. The `guard`
   helper does auth → optional right → optional CSRF. Add routes here.
+- `backend/internal/store/store.go` — the service's data pool: a passive, atomic JSON store
+  (temp→fsync→rename, one mutex, rollback-on-failed-save). Swap the example `Note` for your entity.
 - `backend/internal/rights/` — the `hp_*` group constant(s); mirror `permissions/<id>.json`.
 - `ui/index.tsx` — default-exports the `ServicePlugin`; `id` MUST equal the manifest `service`.
 - `ui/Dashboard.tsx` — the plugin UI; renders **only** `@holistic/ui`, gates with `userHasRight`.
@@ -23,11 +25,14 @@ only** — never vendored or modified here.
 - UI may import only `@holistic/ui` and `react` (holistic's `eslint.services.cjs` enforces it).
 - The daemon runs unprivileged and escalates nothing. Privileged work needs a narrow sudo
   wrapper (see `sxty9/hostek`), not blanket sudo.
+- A data pool stays passive (it stores and returns; it never filters, evaluates or applies
+  policy — do that in the api layer) and is reached through one access point per entity. Every
+  read and write is atomic: no partial state is ever observable, in memory or on disk.
 
 ## Verify (from the repo root)
 
 ```bash
-(cd backend && go build ./... && go vet ./...)
+(cd backend && go build ./... && go vet ./... && go test ./...)
 python3 ../holistic/services/dashboard/lib/holistic-perms.py validate ./permissions
 ```
 

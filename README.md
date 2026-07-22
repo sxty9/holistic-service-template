@@ -67,8 +67,8 @@ way. The example wires this end to end:
 | Method | Path | Access | Demonstrates |
 |---|---|---|---|
 | GET | `info` | any signed-in user | public read |
-| GET | `data` | admin or `hp_myservice_demo` | rights-gated read |
-| POST | `action` | admin or `hp_myservice_demo` | rights-gated write (CSRF) |
+| GET | `data` | admin or `hp_myservice_demo` | rights-gated read — snapshot from the data pool |
+| POST | `action` | admin or `hp_myservice_demo` | rights-gated write (CSRF) — atomic append to the pool |
 
 Backend enforcement is in `backend/internal/api/api.go` (the group constant lives in
 `backend/internal/rights/`); the UI mirrors it with `userHasRight` in `ui/Dashboard.tsx`.
@@ -77,7 +77,7 @@ Backend enforcement is in `backend/internal/api/api.go` (the group constant live
 
 ```bash
 # Backend
-cd backend && go build ./... && go vet ./...
+cd backend && go build ./... && go vet ./... && go test ./...
 
 # UI plugin in the holistic dashboard (holistic as a sibling repo)
 ln -sfn "$PWD/ui" ../holistic/frontend/external/myservice
@@ -97,6 +97,7 @@ backend/                    Go daemon (myserviced)
   internal/auth/              shared-JWT validation + live group/admin resolution + CSRF
   internal/rights/            the hp_* group(s) this service declares
   internal/api/               HTTP routes under /api/services/myservice/
+  internal/store/             the data pool — passive JSON store with atomic reads/writes
 ui/                         @holistic/ui plugin (linked into holistic/frontend/external/<id>)
 ```
 
