@@ -98,7 +98,15 @@ backend/                    Go daemon (myserviced)
   internal/rights/            the hp_* group(s) this service declares
   internal/api/               HTTP routes under /api/services/myservice/
 ui/                         @holistic/ui plugin (linked into holistic/frontend/external/<id>)
+  index.tsx                   default-exports the ServicePlugin; imports ./i18n
+  Dashboard.tsx               the plugin UI — renders only @holistic/ui, strings via useT()
+  i18n.ts                     registerMessages() catalog (en-US; nightly adds de/ja)
+  types.ts                    the API response shapes
 ```
+
+All user-facing strings live in `ui/i18n.ts` and are resolved with the SDK's `useT()` — the
+same shared i18n engine every holistic service uses (never hardcode strings in a component).
+The sidebar label comes from the `service.<id>` key, falling back to the plugin `displayName`.
 
 ### Going further: privileged actions
 
