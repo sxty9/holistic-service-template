@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   useLiveQuery,
+  useT,
   userHasRight,
   type ServiceContextProps,
 } from '@holistic/ui';
@@ -18,24 +19,25 @@ import type { Info, PrivilegedData } from './types';
 const DEMO_RIGHT = 'hp_myservice_demo';
 
 export function Dashboard({ user, api, ui }: ServiceContextProps) {
+  const t = useT();
   const info = useLiveQuery<Info>(() => api.get<Info>('info'), 10000);
   const canAccess = userHasRight(user, DEMO_RIGHT);
 
   return (
     <Stack gap={4}>
-      <Panel title="Service" className="p-4">
+      <Panel title={t('myservice.panelService')} className="p-4">
         {info.data ? (
           <Stack gap={2}>
             <Stack direction="row" align="center" gap={2}>
               <Text weight="semibold">{info.data.service}</Text>
               <Badge variant="neutral">v{info.data.version}</Badge>
-              {info.data.isAdmin && <Badge variant="accent">admin</Badge>}
+              {info.data.isAdmin && <Badge variant="accent">{t('myservice.admin')}</Badge>}
             </Stack>
-            <Text color="secondary">Signed in as {info.data.user}.</Text>
+            <Text color="secondary">{t('myservice.signedInAs', { user: info.data.user })}</Text>
           </Stack>
         ) : (
           <Text color={info.loading ? 'secondary' : 'danger'}>
-            {info.loading ? 'Loading…' : 'Could not load service info.'}
+            {info.loading ? t('myservice.loading') : t('myservice.infoError')}
           </Text>
         )}
       </Panel>
@@ -43,11 +45,8 @@ export function Dashboard({ user, api, ui }: ServiceContextProps) {
       {canAccess ? (
         <PrivilegedPanel api={api} ui={ui} />
       ) : (
-        <Panel title="Privileged area" className="p-4">
-          <Text color="secondary">
-            You need the “Access privileged data” right. An admin can grant it per user in the
-            Rights (privleg) service.
-          </Text>
+        <Panel title={t('myservice.panelPrivileged')} className="p-4">
+          <Text color="secondary">{t('myservice.needRight')}</Text>
         </Panel>
       )}
     </Stack>
@@ -55,6 +54,7 @@ export function Dashboard({ user, api, ui }: ServiceContextProps) {
 }
 
 function PrivilegedPanel({ api, ui }: Pick<ServiceContextProps, 'api' | 'ui'>) {
+  const t = useT();
   const data = useLiveQuery<PrivilegedData>(() => api.get<PrivilegedData>('data'), 10000);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,24 +70,24 @@ function PrivilegedPanel({ api, ui }: Pick<ServiceContextProps, 'api' | 'ui'>) {
       setText('');
       data.refresh();
     } catch (e) {
-      ui.toast({ title: 'Could not save the note', description: (e as Error).message, variant: 'error' });
+      ui.toast({ title: t('myservice.saveFailed'), description: (e as Error).message, variant: 'error' });
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Panel title="Your notes" className="p-4">
+    <Panel title={t('myservice.panelNotes')} className="p-4">
       <Stack gap={3}>
         <Stack direction="row" gap={2} align="center">
           <Input
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addNote()}
-            placeholder="Write a note…"
+            placeholder={t('myservice.notePlaceholder')}
           />
           <Button variant="primary" loading={busy} disabled={!text.trim()} onClick={addNote}>
-            Add
+            {t('myservice.addNote')}
           </Button>
         </Stack>
         <Divider />
@@ -103,7 +103,7 @@ function PrivilegedPanel({ api, ui }: Pick<ServiceContextProps, 'api' | 'ui'>) {
             ))}
           </Stack>
         ) : (
-          <Text color="secondary">{data.loading ? 'Loading…' : 'No notes yet.'}</Text>
+          <Text color="secondary">{data.loading ? t('myservice.loading') : t('myservice.noNotes')}</Text>
         )}
       </Stack>
     </Panel>
