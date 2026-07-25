@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 )
 
 func open(t *testing.T) *Store {
@@ -17,10 +18,12 @@ func open(t *testing.T) *Store {
 	return s
 }
 
+// appendNote builds a complete record outside the pool — exactly as the api layer does — and hands
+// it to the passive Append. The pool authors nothing itself.
 func appendNote(t *testing.T, s *Store, owner, text string) Note {
 	t.Helper()
-	n, err := s.Append(owner, text)
-	if err != nil {
+	n := Note{ID: NewID(), Text: text, Created: time.Now().Unix()}
+	if err := s.Append(owner, n); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
 	return n
@@ -99,12 +102,45 @@ func TestFailedSaveRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := s.Append("ada", "lost"); err == nil {
+	if err := s.Append("ada", Note{ID: NewID(), Text: "lost", Created: time.Now().Unix()}); err == nil {
 		t.Fatal("Append succeeded despite a broken write path")
 	}
 	got := s.List("ada")
 	if len(got) != 1 || got[0].ID != keep.ID {
 		t.Fatalf("failed save left an observable intermediate state: %+v", got)
+	}
+}
+
+// A rejected write must leave the in-memory snapshot exactly as it was — down to the map key. When
+// the failing append is an owner's very first record, a naive rollback that restores the prior (nil)
+// slice would still leave a ghost key behind: an observable trace of a write that never committed
+// (it would even serialize as "ghost": null on the next successful save). The exact rollback drops
+// the key, so nothing survives a failed first write.
+func TestFailedSaveOnNewOwnerLeavesNoTrace(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "data")
+	path := filepath.Join(dir, "notes.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Break the write path before any record exists, so the first append for a new owner fails.
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Append("ghost", Note{ID: NewID(), Text: "lost", Created: time.Now().Unix()}); err == nil {
+		t.Fatal("Append succeeded despite a broken write path")
+	}
+	if _, ok := s.st.Notes["ghost"]; ok {
+		t.Fatalf("failed first write left a ghost key in the snapshot: %+v", s.st.Notes)
+	}
+	if got := s.List("ghost"); len(got) != 0 {
+		t.Fatalf("failed first write left observable state: %+v", got)
 	}
 }
 
@@ -119,7 +155,7 @@ func TestConcurrentAppendsAllLand(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			if _, err := s.Append("ada", "n"+strconv.Itoa(i)); err != nil {
+			if err := s.Append("ada", Note{ID: NewID(), Text: "n" + strconv.Itoa(i), Created: time.Now().Unix()}); err != nil {
 				t.Errorf("Append: %v", err)
 			}
 		}(i)

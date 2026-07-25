@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"myservice/internal/auth"
 	"myservice/internal/rights"
@@ -97,8 +98,10 @@ func (s *Server) data(w http.ResponseWriter, _ *http.Request, u *auth.User) {
 }
 
 // action is the privileged write: it appends a note to the caller's own records in the pool.
-// The append is atomic — it lands whole or not at all — so a failure leaves the reader's next
-// snapshot unchanged. This is where a real service does its mutating work (this one persists).
+// Identity and creation time are stamped HERE, outside the passive pool — every such evaluation
+// lives in this layer, never in the store. The append is atomic — it lands whole or not at all —
+// so a failure leaves the reader's next snapshot unchanged. This is where a real service does its
+// mutating work (this one persists).
 func (s *Server) action(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	var body struct {
 		Note string `json:"note"`
@@ -112,8 +115,9 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request, u *auth.User) {
 		writeErr(w, http.StatusBadRequest, "Note must not be empty")
 		return
 	}
-	n, err := s.notes.Append(u.Username, text)
-	if err != nil {
+	// Author the complete record outside the pool, then hand it over for passive storage.
+	n := store.Note{ID: store.NewID(), Text: text, Created: time.Now().Unix()}
+	if err := s.notes.Append(u.Username, n); err != nil {
 		writeErr(w, http.StatusInternalServerError, "Could not save the note")
 		return
 	}
