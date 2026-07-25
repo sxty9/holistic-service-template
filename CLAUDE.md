@@ -30,7 +30,7 @@ only** — never vendored or modified here.
   SDK i18n engine, never a local copy.
 - UI may import only `@holistic/ui` and `react` (holistic's `eslint.services.cjs` enforces it).
 - The daemon runs unprivileged and escalates nothing. Privileged work needs a narrow sudo
-  wrapper (see `sxty9/hostek`), not blanket sudo.
+  wrapper (see `<org>/hostek`), not blanket sudo.
 - A data pool stays passive (it stores and returns; it never filters, evaluates or applies
   policy — do that in the api layer) and is reached through one access point per entity. Every
   read and write is atomic: no partial state is ever observable, in memory or on disk.
