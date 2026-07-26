@@ -13,9 +13,12 @@
 //     complete record and the pool keeps it verbatim. Append and List, no more.
 //   - Atomare Zugriffe — every read and write is one indivisible critical section with no
 //     observable intermediate state: readers get a private copy of a consistent snapshot, and a
-//     write that fails to persist rolls the snapshot back to EXACTLY its prior value — restoring a
-//     prior slice, or dropping the key entirely when the rejected write was an owner's first record
-//     — so a partial change is never observable, in memory or on disk.
+//     write is committed by a single atomic rename. A write that fails BEFORE that rename rolls the
+//     snapshot back to EXACTLY its prior value — restoring a prior slice, or dropping the key
+//     entirely when the rejected write was an owner's first record — so a partial change is never
+//     observable, in memory or on disk. The rename's own durability is sealed by fsync'ing the
+//     directory: a crash can then neither expose a half-written file nor resurrect the old name and
+//     silently drop an already-acknowledged write.
 //
 // A missing file means "no data yet", not an error.
 package store
@@ -82,40 +85,65 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// save writes the state atomically: temp file in the same dir → fsync → rename. The fsync is what
-// makes the rename durable — without it a crash can land the rename while the data blocks are still
-// unwritten, leaving a truncated notes.json (an observable intermediate state). With it, a crash
-// mid-write leaves the previous good state, never a partial one. The caller must hold s.mu.
-func (s *Store) save() error {
+// save writes the state atomically: temp file in the same dir → fsync file → rename → fsync dir.
+// The two fsyncs do two different jobs. Syncing the file orders its bytes ahead of the rename, so a
+// crash can never expose a half-written notes.json. Syncing the directory makes the rename entry
+// itself durable, so a crash can never resurrect the old name and drop a write the pool already
+// acknowledged. The rename is the atomic commit point: it flips committed to true, so a failure
+// after it (only the directory sync is left) is reported WITHOUT the caller rolling back — memory
+// and the freshly renamed file already agree, and undoing memory would be the divergence. The
+// caller must hold s.mu.
+func (s *Store) save() (committed bool, err error) {
 	b, err := json.MarshalIndent(s.st, "", "  ")
 	if err != nil {
-		return err
+		return false, err
 	}
 	dir := filepath.Dir(s.path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return false, err
 	}
 	f, err := os.CreateTemp(dir, ".notes-*.tmp")
 	if err != nil {
-		return err
+		return false, err
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp) // no-op once the rename succeeds
 	if _, err := f.Write(b); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	if err := f.Sync(); err != nil {
 		f.Close()
-		return err
+		return false, err
 	}
 	if err := f.Close(); err != nil {
-		return err
+		return false, err
 	}
 	if err := os.Chmod(tmp, 0o600); err != nil {
+		return false, err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return false, err
+	}
+	// The rename has committed the new state to disk. From here the write is durable-in-view and
+	// consistent with memory; sealing the directory only hardens it against a crash.
+	return true, fsyncDir(dir)
+}
+
+// fsyncDir flushes a directory's own metadata so a rename into it survives a crash. Fsync'ing the
+// renamed file's data is not enough: until the directory entry is flushed, a crash can bring the
+// pool back pointing at the pre-rename name, silently dropping an acknowledged write. This is the
+// second half of the atomic-durable replace and is a no-op cost on the happy path.
+func fsyncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	if err := d.Sync(); err != nil {
+		d.Close()
+		return err
+	}
+	return d.Close()
 }
 
 // List returns a copy of the owner's notes in creation order. Passive: it hands back exactly what
@@ -132,24 +160,27 @@ func (s *Store) List(owner string) []Note {
 
 // Append keeps a complete record for the owner and persists it. The pool is passive: the caller
 // authors the whole Note — identity, text and creation time — and Append only stores it. The
-// read-modify-write runs under the lock as one unit, and if the persist fails the snapshot is rolled
-// back to EXACTLY its prior value — restoring the prior slice, or dropping the key entirely when this
-// was the owner's first record — so a rejected write leaves no trace, on disk or in memory.
+// read-modify-write runs under the lock as one unit. If the persist fails BEFORE the atomic rename
+// commits, the snapshot is rolled back to EXACTLY its prior value — restoring the prior slice, or
+// dropping the key entirely when this was the owner's first record — so a rejected write leaves no
+// trace, on disk or in memory. If it fails only AFTER the commit (the directory sync), the write is
+// already live and in sync with memory: the error is surfaced but the snapshot is kept, never
+// rolled back into disagreement with the file on disk.
 func (s *Store) Append(owner string, n Note) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, existed := s.st.Notes[owner]
 	// Build the next slice off a fresh backing array so a failed save cannot have mutated prev.
 	s.st.Notes[owner] = append(append([]Note{}, prev...), n)
-	if err := s.save(); err != nil {
+	committed, err := s.save()
+	if err != nil && !committed {
 		if existed {
 			s.st.Notes[owner] = prev
 		} else {
 			delete(s.st.Notes, owner)
 		}
-		return err
 	}
-	return nil
+	return err
 }
 
 // NewID returns a short, unguessable id for a record. It lives here beside the Note it stamps so
