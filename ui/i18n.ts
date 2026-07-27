@@ -3,7 +3,7 @@
 // useT), so every service consumes one shared engine instead of hardcoding strings. German
 // and Japanese are added downstream by the nightly translation run. The shell shows the
 // localized `service.<id>` label in the sidebar, falling back to the plugin's displayName.
-import { registerMessages } from '@holistic/ui';
+import { registerMessages } from '@holisdk/ui';
 
 registerMessages({
   'en-US': {
