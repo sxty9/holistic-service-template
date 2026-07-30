@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Template for a **holistic service**. A developer clones it, runs `./service init <name>`, and
-builds out the backend + dashboard plugin. The holistic SDK (`@holistic/ui`) is **consumed
+builds out the backend + dashboard plugin. The holistic SDK (`@holisdk/ui`) is **consumed
 only** — never vendored or modified here.
 
 ## Where things are
@@ -17,7 +17,7 @@ only** — never vendored or modified here.
 - `backend/internal/rights/` — the `hp_*` group constant(s); mirror `permissions/<id>.json`.
 - `ui/index.tsx` — default-exports the `ServicePlugin`; `id` MUST equal the manifest `service`.
   Imports `./i18n` for its registration side-effect.
-- `ui/Dashboard.tsx` — the plugin UI; renders **only** `@holistic/ui`, gates with `userHasRight`,
+- `ui/Dashboard.tsx` — the plugin UI; renders **only** `@holisdk/ui`, gates with `userHasRight`,
   resolves every string via `useT()`.
 - `ui/i18n.ts` — the `registerMessages()` catalog (en-US; nightly adds the other locales). Owns
   the localized `service.<id>` sidebar label and all UI strings.
@@ -28,7 +28,7 @@ only** — never vendored or modified here.
 - Keep three things in sync: `permissions/<id>.json` ⇄ `internal/rights` ⇄ the UI right constant.
 - No hardcoded UI strings: author them in `ui/i18n.ts` and resolve with `useT()` — the shared
   SDK i18n engine, never a local copy.
-- UI may import only `@holistic/ui` and `react` (holistic's `eslint.services.cjs` enforces it).
+- UI may import only `@holisdk/ui` and `react` (holistic's `eslint.services.cjs` enforces it).
 - The daemon runs unprivileged and escalates nothing. Privileged work needs a narrow sudo
   wrapper (see `<org>/hostek`), not blanket sudo.
 - A data pool stays passive (it stores and returns; it never filters, evaluates or applies

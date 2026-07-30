@@ -11,7 +11,7 @@ import {
   useT,
   userHasRight,
   type ServiceContextProps,
-} from '@holistic/ui';
+} from '@holisdk/ui';
 import type { Info, PrivilegedData } from './types';
 
 // Backs permissions/myservice.json → demo:access, and internal/rights.GroupDemo on the
