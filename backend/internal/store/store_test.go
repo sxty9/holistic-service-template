@@ -175,6 +175,20 @@ func TestConcurrentAppendsAllLand(t *testing.T) {
 	}
 }
 
+// fsyncDir is the second half of the atomic-durable replace: after the rename it flushes the
+// directory so the new name survives a crash. It must succeed on a real directory and must surface
+// an error — never silently pass — when handed a path it cannot open, so a failed seal is reported
+// rather than mistaken for a durable one.
+func TestFsyncDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := fsyncDir(dir); err != nil {
+		t.Fatalf("fsyncDir on a real directory: %v", err)
+	}
+	if err := fsyncDir(filepath.Join(dir, "no-such-dir")); err == nil {
+		t.Fatal("fsyncDir returned nil for a missing directory; a failed seal must not look sealed")
+	}
+}
+
 // The atomic write must not leave its temp file behind: after a successful save the data directory
 // holds exactly the state file, so no partial artifact is ever observable to a reader.
 func TestSaveLeavesNoTempFile(t *testing.T) {
